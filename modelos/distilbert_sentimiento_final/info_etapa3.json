@@ -1,0 +1,14 @@
+{
+  "experiment_id": "FT02",
+  "checkpoint_base": "distilbert/distilbert-base-uncased",
+  "max_length": 256,
+  "etiquetas": [
+    "negative",
+    "positive"
+  ],
+  "semilla": 0,
+  "entrenado_con": "train (420 rese\u00f1as)",
+  "learning_rate": 3e-05,
+  "epochs": 3,
+  "batch_size": 8
+}
