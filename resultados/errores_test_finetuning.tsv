@@ -1,0 +1,8 @@
+document_id	gold_label	pred_etapa2	pred_etapa3	caso	palabras	tokens	truncada	item_name	text
+238177454	negative	positive	positive	ambas fallan	9	15	False	Counter-Strike 2	Every other Premier game has a obvious hacker, unplayable.
+238088134	negative	positive	positive	ambas fallan	36	50	False	Dota 2	No, I dont recommend this game. I'm feeding my baby and play against bot. If baby sleep I played turbo with one hand. I dont think thats normal. I won my games with 1 hand btw.
+238010318	positive	positive	negative	Etapa III introduce un error	14	19	False	Dota 2	Please enhance the report system. Impose proper sanction to those accounts that are reported.
+238180215	negative	positive	positive	ambas fallan	37	50	False	Baldur's Gate 3	"It's a great game, but it demands a huge time commitment and is very slow to get going. Personally, I found the combat and exploration frustrating and tedious. 
+
+Writing is excellent, there's just too much of it."
+238139088	negative	positive	positive	ambas fallan	17	25	False	Baldur's Gate 3	It's okay, I see the fun and I have the fun but it's also slow and boring.

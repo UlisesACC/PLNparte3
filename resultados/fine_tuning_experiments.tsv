@@ -1,0 +1,3 @@
+experiment_id	checkpoint	max_length	learning_rate	epochs	batch_size	seed	dev_macro_f1	selected
+FT01	distilbert/distilbert-base-uncased	256	2e-05	2	8	0	0.4611	no
+FT02	distilbert/distilbert-base-uncased	256	3e-05	3	8	0	0.7035	yes

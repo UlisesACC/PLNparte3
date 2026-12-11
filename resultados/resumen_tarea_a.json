@@ -1,0 +1,56 @@
+{
+  "modelo": "sentence-transformers/all-MiniLM-L6-v2",
+  "dimension": 384,
+  "limite_tokens": 256,
+  "similitud": "coseno",
+  "campo_principal": "item_review (nombre del juego + reseña)",
+  "configuracion_etapa1": "item_review_tfidf_unigram",
+  "documentos_divididos_item_review": 22,
+  "max_tokens_item_review": 1178,
+  "promedios": {
+    "Etapa I mejor (item_review_tfidf_unigram)": {
+      "P_at_10": 0.3267,
+      "R_at_10": 0.2233,
+      "F1_at_10": 0.265,
+      "MRR": 0.6194,
+      "nDCG_at_10": 0.3121
+    },
+    "Embeddings (all-MiniLM-L6-v2)": {
+      "P_at_10": 0.38,
+      "R_at_10": 0.2589,
+      "F1_at_10": 0.3076,
+      "MRR": 0.7,
+      "nDCG_at_10": 0.3981
+    },
+    "diferencia (Etapa III - Etapa I)": {
+      "P_at_10": 0.0533,
+      "R_at_10": 0.0356,
+      "F1_at_10": 0.0426,
+      "MRR": 0.0806,
+      "nDCG_at_10": 0.086
+    }
+  },
+  "consultas_mejoran": [
+    "Q02",
+    "Q03",
+    "Q05",
+    "Q06",
+    "Q08",
+    "Q09",
+    "Q10",
+    "Q11",
+    "Q12",
+    "Q13",
+    "Q14"
+  ],
+  "consultas_empeoran": [
+    "Q01",
+    "Q04",
+    "Q07",
+    "Q15"
+  ],
+  "consultas_sin_cambio": [],
+  "documentos_divididos_review": 22,
+  "max_tokens_review": 1173,
+  "segundos": 84.7
+}

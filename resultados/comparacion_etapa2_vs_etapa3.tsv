@@ -1,0 +1,6 @@
+model	split	accuracy	macro_precision	macro_recall	macro_f1	f1_negative	f1_positive	confusion_matrix
+Etapa II mejor (C080 LogisticRegression)	dev	0.9222	0.9009	0.7627	0.8113	0.6667	0.956	[[7, 6], [1, 76]]
+DistilBERT fine-tuned (FT02)	dev	0.8778	0.7637	0.6728	0.7035	0.4762	0.9308	[[5, 8], [3, 74]]
+Etapa II mejor (C080 LogisticRegression)	test	0.8889	0.8262	0.7011	0.7411	0.5455	0.9367	[[6, 8], [2, 74]]
+DistilBERT fine-tuned (FT02)	test	0.9444	0.9292	0.8506	0.8839	0.8	0.9677	[[10, 4], [1, 75]]
+diferencia en test (Etapa III - Etapa II), puntos porcentuales	test	5.55	10.3	14.95	14.28	25.45	3.1	

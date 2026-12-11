@@ -1,0 +1,48 @@
+{
+  "checkpoint": "distilbert/distilbert-base-uncased",
+  "max_length": 256,
+  "elegido": "FT02",
+  "truncadas_por_split": {
+    "train": 14,
+    "dev": 3,
+    "test": 5
+  },
+  "dev": {
+    "FT01": 0.4611,
+    "FT02": 0.7035
+  },
+  "test": {
+    "accuracy": 0.9444,
+    "macro_precision": 0.9292,
+    "macro_recall": 0.8506,
+    "macro_f1": 0.8839,
+    "precision_negative": 0.9091,
+    "recall_negative": 0.7143,
+    "f1_negative": 0.8,
+    "support_negative": 14,
+    "precision_positive": 0.9494,
+    "recall_positive": 0.9868,
+    "f1_positive": 0.9677,
+    "support_positive": 76,
+    "confusion_matrix": [
+      [
+        10,
+        4
+      ],
+      [
+        1,
+        75
+      ]
+    ]
+  },
+  "casos_vs_etapa2": {
+    "ambas aciertan": 79,
+    "Etapa III corrige el error": 6,
+    "ambas fallan": 4,
+    "Etapa III introduce un error": 1
+  },
+  "minutos": {
+    "FT01": 4.99,
+    "FT02": 7.57
+  }
+}

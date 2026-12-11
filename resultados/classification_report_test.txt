@@ -1,0 +1,13 @@
+TEST | DistilBERT fine-tuned (FT02) | checkpoint distilbert/distilbert-base-uncased
+
+              precision    recall  f1-score   support
+
+    negative     0.9091    0.7143    0.8000        14
+    positive     0.9494    0.9868    0.9677        76
+
+    accuracy                         0.9444        90
+   macro avg     0.9292    0.8506    0.8839        90
+weighted avg     0.9431    0.9444    0.9416        90
+
+Matriz de confusión (filas = real, columnas = predicho; orden ['negative', 'positive']):
+[[10, 4], [1, 75]]

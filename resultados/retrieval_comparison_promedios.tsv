@@ -1,0 +1,13 @@
+grupo	model	consultas	P_at_10	R_at_10	F1_at_10	MRR	nDCG_at_10
+general	Etapa I mejor (item_review_tfidf_unigram)	15	0.3267	0.2233	0.265	0.6194	0.3121
+general	Embeddings (all-MiniLM-L6-v2)	15	0.38	0.2589	0.3076	0.7	0.3981
+general	diferencia (Etapa III - Etapa I)	15	0.0533	0.0356	0.0426	0.0806	0.086
+fácil (1)	Etapa I mejor (item_review_tfidf_unigram)	5	0.46	0.3233	0.3789	0.6	0.4239
+fácil (1)	Embeddings (all-MiniLM-L6-v2)	5	0.46	0.3233	0.3789	0.75	0.4694
+fácil (1)	diferencia (Etapa III - Etapa I)	5	0.0	0.0	0.0	0.15	0.0455
+media (2)	Etapa I mejor (item_review_tfidf_unigram)	5	0.32	0.2133	0.256	0.6333	0.3401
+media (2)	Embeddings (all-MiniLM-L6-v2)	5	0.36	0.24	0.288	0.65	0.413
+media (2)	diferencia (Etapa III - Etapa I)	5	0.04	0.0267	0.032	0.0167	0.0729
+difícil (3)	Etapa I mejor (item_review_tfidf_unigram)	5	0.2	0.1333	0.16	0.625	0.1723
+difícil (3)	Embeddings (all-MiniLM-L6-v2)	5	0.32	0.2133	0.256	0.7	0.312
+difícil (3)	diferencia (Etapa III - Etapa I)	5	0.12	0.08	0.096	0.075	0.1397
