@@ -1,0 +1,400 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish,es-nodecimaldot]{babel}
+\usepackage[margin=2.35cm]{geometry}
+\usepackage{lmodern,amsmath,amssymb,booktabs,graphicx,tabularx,longtable,array}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{.55em}
+\newcommand{\archivo}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\figresultado}[2]{\begin{figure}[htbp]\centering
+\IfFileExists{resultados/figuras/#1}{\includegraphics[width=.87\linewidth,height=.32\textheight,keepaspectratio]{resultados/figuras/#1}}{\fbox{\parbox{.85\linewidth}{Figura disponible en \archivo{resultados/figuras/#1}.}}}
+\caption{#2}\end{figure}}
+\begin{document}
+\begin{titlepage}
+\centering
+{\Large Instituto Politécnico Nacional\par}
+{\large Escuela Superior de Cómputo\par}
+\vspace{2cm}
+{\large Procesamiento de Lenguaje Natural\par}
+\vspace{1.4cm}
+{\Huge\bfseries Recuperación semántica y clasificación de sentimiento en reseñas de Steam\par}
+\vspace{.7cm}
+{\Large Etapa III del proyecto de recuperación de opiniones\par}
+\vfill
+{\large García Valiente Ángel René\\Cabello Cárdenas Ulises Abdiel\\Mexica Contreras Yaretzi\\Flores Bustos Karen\par}
+\vspace{1.2cm}
+Diciembre de 2026
+\end{titlepage}
+\begin{abstract}
+Se amplió un sistema de recuperación y clasificación de opiniones de videojuegos mediante dos modelos Transformer preentrenados. Se conservó el corpus de 600 reseñas en inglés, las 15 consultas y sus juicios de relevancia, así como las particiones de la segunda etapa. En recuperación, all-MiniLM-L6-v2 produjo representaciones de 384 dimensiones y elevó el nDCG@10 promedio de 0.3121 a 0.3981 respecto a TF--IDF. En clasificación, se compararon dos configuraciones de ajuste fino de DistilBERT y se seleccionó FT02 mediante macro-F1 en desarrollo (0.7035). En prueba obtuvo 0.8839 de macro-F1 y 94.44\% de exactitud, frente a 0.7411 y 88.89\% de la regresión logística. Se estudiaron errores individuales, diferencias por dificultad, pruebas estadísticas pareadas y una interfaz de consulta. Las mejoras son descriptivas; las pruebas exactas y de rangos no alcanzaron significancia al 5\%. Se documentan los archivos, parámetros, limitaciones y condiciones de reproducción.
+\end{abstract}
+\textbf{Palabras clave:} PLN, recuperación de información, embeddings, Transformers, similitud coseno, ajuste fino, análisis de sentimiento.
+\tableofcontents
+\clearpage
+\section{Introducción}
+La recuperación de opiniones permite localizar experiencias de usuarios relacionadas con una necesidad de información. Una coincidencia de palabras no siempre implica relevancia y, recíprocamente, dos expresiones con vocabulario diferente pueden transmitir el mismo significado. Por otra parte, identificar el tema de una reseña no determina si su autor recomienda el videojuego. Estas dos necesidades motivaron la extensión de las etapas I y II mediante modelos preentrenados.
+
+En la etapa I se construyó el corpus y se evaluaron representaciones léxicas. La mejor configuración para este contraste fue \archivo{item_review_tfidf_unigram}, que combina el nombre del juego y la reseña. En la etapa II se estudiaron 132 configuraciones de clasificación, con Naive Bayes multinomial, regresión logística y LinearSVC, así como normalización, n-gramas, recursos de polaridad y estrategias de desbalance. La configuración seleccionada C080 empleó regresión logística, frecuencias de unigramas, expansión de contracciones y rasgos de Hu y Liu y SentiWordNet. Esta referencia se mantiene congelada.
+
+En la tercera etapa distinguimos dos procesos: obtener embeddings con un modelo cuyos pesos permanecen fijos, y actualizar los pesos de un encoder para clasificación supervisada. No se utilizaron modelos generativos ni se recolectó un corpus nuevo. El trabajo se ajusta a las tareas A y B de la especificación de la etapa III \cite{spec}.
+\section{Objetivos}
+\subsection{Objetivo general}
+Evaluar el efecto de incorporar representaciones semánticas preentrenadas y ajuste fino supervisado al sistema de recuperación y clasificación de opiniones de Steam, mediante comparaciones controladas con las mejores configuraciones de las etapas anteriores.
+\subsection{Objetivos específicos}
+\begin{itemize}
+\item Representar los documentos y consultas con un mismo encoder preentrenado y recuperar diez documentos distintos por consulta.
+\item Comparar precisión, exhaustividad, F1, MRR y nDCG@10 con el mejor sistema léxico, globalmente y por dificultad.
+\item Ajustar un Transformer de clasificación con dos configuraciones y seleccionar exclusivamente mediante desarrollo.
+\item Evaluar el modelo elegido en prueba, analizar errores e integrar ambos componentes en una interfaz reproducible.
+\item Cuantificar la incertidumbre de las diferencias mediante pruebas pareadas y remuestreo.
+\end{itemize}
+\section{Corpus y protocolo experimental}
+Se reutilizaron 600 reseñas en inglés, 100 de cada uno de seis videojuegos. Los identificadores de recuperación (\archivo{doc_id}) se conservaron; en clasificación se utiliza \archivo{document_id}, correspondiente al identificador de la reseña. No se debe confundir ambos espacios de identificación. El benchmark de recuperación contiene 15 consultas: cinco fáciles, cinco medias y cinco difíciles. Los archivos \archivo{queries.tsv} y \archivo{qrels.tsv} permanecieron congelados. Los juicios positivos indican relevancia binaria; su grado se conserva para nDCG.
+
+La clasificación utiliza únicamente el texto de la reseña como predictor. La recomendación de Steam (\archivo{voted_up}, conservada como \archivo{rating}) se tradujo a \textit{positive} si es verdadera y \textit{negative} si es falsa. La calificación original es metadato y no se introduce al modelo. El corpus original \archivo{opinions_raw_corpus.tsv} es el antecedente de \archivo{labeled_documents.tsv}, archivo de la etapa II del que se leen texto, etiqueta y partición. La etiqueta negativa se codifica como 0 y la positiva como 1.
+
+\begin{table}[htbp]\centering
+\caption{Particiones congeladas de clasificación (semilla 0).}
+\begin{tabular}{lrrrr}\toprule
+Partición & Negativas & Positivas & Total & Proporción\\\midrule
+Entrenamiento &64&356&420&70\%\\
+Desarrollo &13&77&90&15\%\\
+Prueba &14&76&90&15\%\\\midrule
+Total &91&509&600&100\%\\\bottomrule
+\end{tabular}\end{table}
+La clase negativa representa 15.17\% del corpus. En la etapa II se establecieron las particiones estratificadas y se investigaron métodos de balanceo sin contaminar la evaluación. En esta etapa se conservaron las distribuciones, sin sobremuestreo ni ponderación explícita de la pérdida. La comparación utiliza los mismos ejemplos de prueba, aunque la regresión logística final se reajustó con 510 ejemplos (train+dev) y DistilBERT únicamente con 420 (train). Esta diferencia se declara como limitación del protocolo.
+\section{Tarea A: recuperación semántica}
+\subsection{Selección del modelo y representación}
+Se seleccionó \archivo{sentence-transformers/all-MiniLM-L6-v2} \cite{minilm,st}, por su adecuación a texto en inglés y su bajo costo computacional en CPU. El modelo produce vectores densos de 384 dimensiones y admite 256 tokens por secuencia. No se modificaron sus pesos. En contraste, TF--IDF representa documentos mediante términos del vocabulario y sus frecuencias ponderadas por frecuencia documental:
+\[
+ w_{t,d}=\mathrm{tf}(t,d)\,\mathrm{idf}(t).
+\]
+La definición concreta de TF--IDF y su normalización se conservan en el sistema de la etapa I; no se reajustaron para favorecer la comparación.
+
+En la configuración principal se concatenó el nombre del juego, un punto y la reseña (\archivo{item_review}). Se comprimieron espacios repetidos sin aplicar stemming, lematización ni eliminación de stopwords. El encoder no requiere prefijos especiales para consultas o documentos. Como control, se repitió la evaluación únicamente con la reseña (\archivo{review}) y su correspondiente referencia léxica.
+\subsection{Segmentación de documentos extensos}
+Se contabilizaron los tokens incluyendo símbolos especiales. En la configuración principal 22 documentos excedieron el límite, con un máximo de 1178 tokens; en el control también se dividieron 22, con máximo de 1173. El algoritmo agrega palabras hasta que la secuencia siguiente excedería el límite y entonces inicia otro fragmento. Cada fragmento se codifica y normaliza individualmente; después se promedian y normalizan los vectores:
+\[
+ u_j=\frac{f_\theta(c_j)}{\|f_\theta(c_j)\|_2},\qquad
+ \bar u=\frac{1}{m}\sum_{j=1}^m u_j,\qquad
+ e_d=\frac{\bar u}{\|\bar u\|_2}.
+\]
+La matriz documental resultante tiene dimensión $600\times384$. El promedio no ponderado asigna igual importancia a cada fragmento; puede diluir información local y constituye una limitación.
+\subsection{Ranking}
+Las consultas se codifican con el mismo modelo. Para una consulta $q$ y un documento $d$:
+\[
+ s(q,d)=\frac{e_q^\top e_d}{\|e_q\|_2\|e_d\|_2}=e_q^\top e_d.
+\]
+La segunda igualdad se cumple por normalización L2. Se calcula la matriz de similitudes $S=QE^\top\in\mathbb R^{15\times600}$, se ordena cada fila de manera descendente con ordenamiento estable y se conservan diez identificadores distintos. Se generan 150 filas de ranking, con puntuación y posición.
+\subsection{Métricas}
+Se reutiliza directamente \archivo{recuperacion.compute_metrics} de la etapa I. Además, se verifica que el nDCG por consulta recalculado de la referencia coincide con los valores almacenados. Sea $r_i$ el grado de relevancia del documento en posición $i$, $B_i=\mathbf{1}(r_i>0)$ y $R_q$ el número de documentos relevantes en los juicios congelados:
+\[
+ P@10=\frac{\sum_{i=1}^{10}B_i}{10},\quad
+ R@10=\frac{\sum_{i=1}^{10}B_i}{R_q},\quad
+ F1@10=\frac{2PR}{P+R}.
+\]
+Si el denominador es cero se utiliza el convenio de la implementación de referencia. El rango recíproco es $RR_q=1/i^*$ si existe un primer relevante en la lista, y cero en caso contrario. $MRR$ es el promedio de $RR_q$.
+\[
+ DCG@10=\sum_{i=1}^{10}\frac{2^{r_i}-1}{\log_2(i+1)},\qquad
+ nDCG@10=\frac{DCG@10}{IDCG@10}.
+\]
+$IDCG$ ordena idealmente los grados de relevancia. Los promedios asignan igual peso a las consultas.
+\subsection{Resultados generales y por dificultad}
+\begin{table}[htbp]\centering
+\caption{Comparación general: nombre del juego más reseña.}
+\begin{tabular}{lrrr}\toprule
+Métrica & TF--IDF & MiniLM & Diferencia\\\midrule
+P@10&.3267&.3800&+.0533\\
+R@10&.2233&.2589&+.0356\\
+F1@10&.2650&.3076&+.0426\\
+MRR&.6194&.7000&+.0806\\
+nDCG@10&.3121&.3981&+.0860\\\bottomrule
+\end{tabular}\end{table}
+El incremento de nDCG fue de 8.60 puntos porcentuales, equivalente a 27.56\% respecto a la referencia. Se mejoró en las cinco métricas promedio.
+\begin{table}[htbp]\centering\small
+\caption{Resultados desglosados por dificultad (cinco consultas por grupo).}
+\begin{tabular}{llrrrrr}\toprule
+Nivel&Método&P@10&R@10&F1@10&MRR&nDCG\\\midrule
+Fácil&TF--IDF&.4600&.3233&.3789&.6000&.4239\\
+&MiniLM&.4600&.3233&.3789&.7500&.4694\\
+Media&TF--IDF&.3200&.2133&.2560&.6333&.3401\\
+&MiniLM&.3600&.2400&.2880&.6500&.4130\\
+Difícil&TF--IDF&.2000&.1333&.1600&.6250&.1723\\
+&MiniLM&.3200&.2133&.2560&.7000&.3120\\\bottomrule
+\end{tabular}\end{table}
+En consultas fáciles se mantuvo la cantidad promedio de relevantes recuperados, pero mejoró el orden. En difíciles, la precisión aumentó de .20 a .32 y nDCG de .1723 a .3120, un incremento relativo de 81.08\%. Esto es compatible con la hipótesis de que las representaciones semánticas ayudan cuando hay menor coincidencia literal; no demuestra causalidad lingüística por sí solo.
+\figresultado{A_promedios_etapa1_vs_embeddings.png}{Métricas promedio de recuperación de ambas etapas.}
+\figresultado{A_ndcg_por_dificultad.png}{nDCG@10 por dificultad.}
+\clearpage
+\subsection{Análisis individual de consultas}
+\begin{longtable}{llrrr}
+\caption{nDCG@10 por consulta; diferencias registradas en el archivo de casos.}\\
+\toprule ID&Dificultad&TF--IDF&MiniLM&$\Delta$\\\midrule\endfirsthead
+\toprule ID&Dificultad&TF--IDF&MiniLM&$\Delta$\\\midrule\endhead
+Q01&Fácil&.4221&.2415&-.1807\\
+Q02&Fácil&.6618&.7349&+.0731\\
+Q03&Fácil&.1478&.2048&+.0570\\
+Q04&Fácil&.5759&.4698&-.1061\\
+Q05&Fácil&.3116&.6959&+.3843\\
+Q06&Media&.4472&.5396&+.0924\\
+Q07&Media&.6275&.5882&-.0393\\
+Q08&Media&.2141&.2240&+.0099\\
+Q09&Media&.4120&.6123&+.2004\\
+Q10&Media&.0000&.1008&+.1008\\
+Q11&Difícil&.1783&.2152&+.0369\\
+Q12&Difícil&.0694&.4085&+.3391\\
+Q13&Difícil&.2083&.4459&+.2376\\
+Q14&Difícil&.2935&.4903&+.1968\\
+Q15&Difícil&.1121&.0000&-.1121\\\bottomrule
+\end{longtable}
+Se registraron 11 mejoras, cuatro deterioros y ningún empate (umbral de diferencia absoluta de .005 en la tabla de casos). Las pequeñas diferencias de redondeo se deben a que las restas se calcularon antes de presentar cuatro decimales.
+\begin{itemize}
+\item Q05, \textit{poor server connection}: el primer relevante pasó de la posición 3 a la 1; el documento 538 (relevancia 2) encabeza el ranking semántico. P@10 pasó de .50 a .70. La proximidad contextual puede recuperar expresiones alternativas de problemas de conexión.
+\item Q12, \textit{technical problems interrupt the experience}: el primer relevante pasó de la posición 8 a la 1; el documento 443 tiene relevancia 2. P@10 pasó de .10 a .30. Es un ejemplo de consulta abstracta en la que la búsqueda por términos fue insuficiente.
+\item Q13, \textit{the world rewards curiosity and exploration}: MiniLM colocó el documento 408 (relevancia 2) primero, frente a la segunda posición léxica. Recuperó además 336 y 412, relevantes que no aparecieron en el Top-10 léxico.
+\item Q01, \textit{cheaters in competitive matches}: P@10 disminuyó de .50 a .30; los documentos 38 y 89, ambos de relevancia 2, se perdieron respecto a la referencia. Una posible explicación es la importancia de terminología específica.
+\item Q15, \textit{the experience becomes boring over time}: la referencia recuperó dos relevantes (435 y 389), mientras MiniLM no recuperó ninguno reconocido por los juicios. La similitud temática no garantiza recuperar el aspecto temporal de la consulta.
+\end{itemize}
+Estas interpretaciones son hipótesis apoyadas en los rankings, no inspecciones causales de los pesos de atención. Los juicios congelados pueden omitir documentos nuevos semánticamente pertinentes.
+\figresultado{A_diferencia_ndcg_por_consulta.png}{Diferencias de nDCG por consulta.}
+\subsection{Control: solamente la reseña}
+\begin{table}[htbp]\centering
+\caption{Experimento de control, campo review.}
+\begin{tabular}{lrrr}\toprule
+Métrica&TF--IDF&MiniLM&Diferencia\\\midrule
+P@10&.3267&.3733&+.0466\\
+R@10&.2233&.2522&+.0289\\
+F1@10&.2650&.3008&+.0358\\
+MRR&.6189&.7095&+.0906\\
+nDCG@10&.3110&.3874&+.0764\\\bottomrule
+\end{tabular}\end{table}
+El efecto general persiste sin el nombre del juego. Sin embargo, nDCG de dificultad media disminuyó de .3554 a .3459, mientras que en difíciles aumentó de .1723 a .3486. El nombre del juego puede aportar contexto, pero su efecto depende de la consulta.
+\clearpage
+\section{Tarea B: ajuste fino supervisado}
+\subsection{Selección y arquitectura}
+Se empleó \archivo{distilbert/distilbert-base-uncased} \cite{distilbert}, encoder en inglés con seis capas Transformer, dimensión oculta 768 y 12 cabezas de atención. Es una variante compacta de BERT, obtenida por destilación de conocimiento. Se carga con \archivo{AutoModelForSequenceClassification} y una cabeza de clasificación de dos salidas. El ajuste fino actualiza los parámetros entrenables del encoder y de la cabeza con las etiquetas de entrenamiento.
+
+La autoatención permite contextualizar un token respecto a otros mediante
+\[
+ \operatorname{Attention}(Q,K,V)=
+ \operatorname{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right)V.
+\]
+A diferencia de un vector de frecuencias, la representación depende del contexto. Para logits $z_0,z_1$, la probabilidad de clase y la pérdida supervisada son
+\[
+ p_\theta(y=k\mid x)=\frac{\exp(z_k)}{\sum_{j=0}^1\exp(z_j)},\quad
+ \mathcal L=-\frac{1}{N}\sum_{i=1}^N\log p_\theta(y_i\mid x_i).
+\]
+Se predice la clase de mayor logit. El optimizador AdamW aplica actualizaciones adaptativas y regularización mediante decaimiento de pesos.
+\subsection{Tokenización y tratamiento de longitud}
+Se utiliza el tokenizer del mismo checkpoint, con truncamiento a 256 tokens y padding dinámico por lote mediante \archivo{DataCollatorWithPadding}. Se truncaron 14 reseñas de entrenamiento, tres de desarrollo y cinco de prueba. El modelo no recibe nombre del juego, recomendación ni rasgos derivados de la etiqueta. A diferencia de la tarea A, no se agregan fragmentos: el contenido excedente se descarta.
+\subsection{Configuraciones y selección}
+Los experimentos parten del mismo checkpoint y semilla, variando tasa de aprendizaje y épocas simultáneamente; no permiten aislar el efecto individual de cada factor.
+\begin{table}[htbp]\centering
+\caption{Hiperparámetros y tiempos de entrenamiento registrados.}
+\begin{tabular}{lrr}\toprule
+Parámetro&FT01&FT02\\\midrule
+Learning rate&$2\times10^{-5}$&$3\times10^{-5}$\\
+Épocas&2&3\\
+Batch de entrenamiento&8&8\\
+Batch de evaluación&32&32\\
+Longitud máxima&256&256\\
+Weight decay&.01&.01\\
+Warmup documentado&10\%&10\%\\
+Semilla&0&0\\
+Tiempo (min)&4.99&7.57\\
+Macro-F1 desarrollo&.4611&.7035\\
+Seleccionado&No&Sí\\\bottomrule
+\end{tabular}\end{table}
+El código registra calentamiento con \archivo{warmup_steps=0.1}; se documenta el valor tal como se utilizó en el entorno reportado. Se evalúa desarrollo al terminar cada época y se conserva el estado final de cada configuración. No se guardan checkpoints intermedios. En caso de empate se elige FT01, de menor costo. Se seleccionó FT02 por macro-F1 final de desarrollo y se evaluó solamente esta configuración en prueba. No se reajustó con train+dev.
+\subsection{Métricas de clasificación}
+Sea $TP_c,FP_c,FN_c$ el número de verdaderos positivos, falsos positivos y falsos negativos de la clase $c$ en un enfoque uno contra el resto:
+\[
+ P_c=\frac{TP_c}{TP_c+FP_c},\quad
+ R_c=\frac{TP_c}{TP_c+FN_c},\quad
+ F1_c=\frac{2P_cR_c}{P_c+R_c}.
+\]
+La exactitud es la proporción de predicciones correctas. Macro-precision, macro-recall y macro-F1 son las medias aritméticas de sus métricas por clase; se asigna cero ante división indefinida. El macro-F1 protege la evaluación frente a la dominancia de la clase mayoritaria.
+\subsection{Resultados de desarrollo}
+\begin{table}[htbp]\centering
+\caption{Comparación de experimentos en desarrollo.}
+\begin{tabular}{lrrr}\toprule
+Métrica&C080&FT01&FT02\\\midrule
+Accuracy&.9222&.8556&.8778\\
+Macro-precision&.9009&.4278&.7637\\
+Macro-recall&.7627&.5000&.6728\\
+Macro-F1&.8113&.4611&.7035\\
+F1 negative&.6667&.0000&.4762\\
+F1 positive&.9560&.9222&.9308\\\bottomrule
+\end{tabular}\end{table}
+FT01 predijo todas las reseñas como positivas: 77 aciertos y 13 errores. FT02 recuperó cinco negativas y 74 positivas. Su macro-F1 por época fue .4611, .7188 y .7035; FT01 obtuvo .4611 en ambas épocas. La segunda época de FT02 fue superior a la tercera, pero no se conservó como checkpoint. No se modifica retrospectivamente la selección ni se utiliza test para elegirla. La regresión logística siguió siendo superior en desarrollo.
+\subsection{Evaluación final en prueba}
+\begin{table}[htbp]\centering
+\caption{Comparación en los mismos 90 documentos de prueba.}
+\begin{tabular}{lrrr}\toprule
+Métrica&C080&FT02&$\Delta$ (pp)\\\midrule
+Accuracy&.8889&.9444&5.55\\
+Macro-precision&.8262&.9292&10.30\\
+Macro-recall&.7011&.8506&14.95\\
+Macro-F1&.7411&.8839&14.28\\
+F1 negative&.5455&.8000&25.45\\
+F1 positive&.9367&.9677&3.10\\\bottomrule
+\end{tabular}\end{table}
+La mejora relativa de macro-F1 fue de 19.27\%. Se redujeron los errores de diez a cinco. El beneficio más notable corresponde a la clase negativa, con una mejora de 25.45 puntos porcentuales de F1.
+\[
+ C_{\mathrm{C080}}=\begin{pmatrix}6&8\\2&74\end{pmatrix},\qquad
+ C_{\mathrm{FT02}}=\begin{pmatrix}10&4\\1&75\end{pmatrix}.
+\]
+Las filas representan etiquetas reales y las columnas predicciones, en orden negative, positive.
+\begin{table}[htbp]\centering
+\caption{Reporte por clase de FT02 en prueba.}
+\begin{tabular}{lrrrr}\toprule
+Clase&Precisión&Recall&F1&Soporte\\\midrule
+Negative&.9091&.7143&.8000&14\\
+Positive&.9494&.9868&.9677&76\\
+Macro&.9292&.8506&.8839&90\\
+Ponderado&.9431&.9444&.9416&90\\\bottomrule
+\end{tabular}\end{table}
+\figresultado{B_test_etapa2_vs_etapa3.png}{Métricas de clasificación en prueba.}
+\begin{figure}[htbp]\centering
+\IfFileExists{resultados/figuras/B_matriz_test_etapa2.png}{\includegraphics[width=.47\linewidth]{resultados/figuras/B_matriz_test_etapa2.png}\hfill\includegraphics[width=.47\linewidth]{resultados/figuras/B_matriz_test_etapa3.png}}{Consultar las matrices en resultados/figuras.}
+\caption{Matrices de confusión de las etapas II y III.}
+\end{figure}
+\clearpage
+\subsection{Análisis de errores}
+Se cruzaron las predicciones por identificador: ambos modelos acertaron 79 reseñas; FT02 corrigió seis errores de C080, introdujo uno y compartió cuatro errores. Los cinco errores finales se describen a continuación; ninguno fue truncado.
+\begin{table}[htbp]\centering\small
+\caption{Cinco errores de FT02 en prueba. N: negative; P: positive.}
+\begin{tabularx}{\linewidth}{lcccX}\toprule
+ID&Real&C080&FT02&Posible causa\\\midrule
+238177454&N&P&P&Texto breve; vocabulario de trampas y partidas Premier.\\
+238088134&N&P&P&Negación explícita seguida de una narración personal.\\
+238010318&P&P&N&Petición de mejorar el sistema de reportes y sanciones; tono crítico pese al voto positivo.\\
+238180215&N&P&P&Elogios a la escritura y al juego junto a críticas de combate y ritmo.\\
+238139088&N&P&P&Sentimiento mixto: diversión combinada con aburrimiento y lentitud.\\\bottomrule
+\end{tabularx}\end{table}
+Los casos corregidos incluyen 238187405, 238180988, 238115785 y 238005034 (negativos que C080 clasificó como positivos), y 238133588 y 238128572 (positivos que C080 clasificó como negativos). Por ejemplo, 238180988 critica el sistema antitrampas, mientras 238133588 describe positivamente la experiencia de perderse en el juego. El único deterioro es 238010318. La recomendación no es necesariamente equivalente a la polaridad textual, por lo que una parte del error puede deberse a ambigüedad de la etiqueta y no a una incapacidad exclusiva del modelo.
+\section{Análisis estadístico complementario}
+Se implementó \archivo{analisis_estadistico.py} para estudiar diferencias pareadas sin reentrenar. Para recuperación, $d_i=nDCG_i^{\mathrm{MiniLM}}-nDCG_i^{\mathrm{TFIDF}}$. La prueba de signos contrasta probabilidad de diferencia positiva igual a .5, omitiendo empates; Wilcoxon contrasta la distribución de diferencias mediante rangos con signo, bajo sus supuestos de simetría. Para clasificación, McNemar compara las tasas de error pareadas utilizando seis casos en que solamente FT02 acierta y uno en que solamente C080 acierta. Su versión exacta utiliza una binomial con siete discordancias y probabilidad .5.
+\begin{table}[htbp]\centering
+\caption{Pruebas pareadas e intervalos bootstrap del 95\%.}
+\begin{tabular}{llrrl}\toprule
+Tarea&Prueba&$\Delta$&$p$&IC bootstrap\\\midrule
+A&Signos&.0860&.1185&[.0075,.1683]\\
+A&Wilcoxon&.0860&.0946&[.0075,.1683]\\
+B&McNemar&.1428&.1250&[.0277,.2821]\\\bottomrule
+\end{tabular}\end{table}
+El bootstrap remuestrea consultas o documentos pareados con reemplazo y recalcula la diferencia media de nDCG o de macro-F1, respectivamente. En la fila B la diferencia e intervalo corresponden a macro-F1, pero el valor $p$ de McNemar corresponde a discordancias en acierto, no a una prueba directa de macro-F1. Los intervalos percentiles excluyen cero, mientras las tres pruebas no rechazan al 5\%. No hay contradicción lógica necesaria: los estimandos, hipótesis y aproximaciones difieren. Con 15 consultas y 90 reseñas, estos resultados deben interpretarse como evidencia exploratoria y no como demostración definitiva de superioridad.
+\section{Integración de la aplicación}
+\archivo{interfaz.py} permite alternar entre búsqueda léxica y semántica, consultar Top-10 con identificadores y puntuaciones, predecir el sentimiento de documentos recuperados o de una reseña nueva y mostrar las comparaciones de métricas. Los puntajes de recuperación no son probabilidades de relevancia; las salidas softmax son puntuaciones de clase y no se verificó su calibración.
+\begin{verbatim}
+python interfaz.py
+python interfaz.py buscar "game crashes and freezes" --modo semantico
+python interfaz.py buscar "game crashes and freezes" --modo lexico
+python interfaz.py clasificar "not worth the money"
+python interfaz.py clasificar --id 238220295
+python interfaz.py comparar
+\end{verbatim}
+\section{Reproducibilidad y organización del código}
+\begin{table}[htbp]\centering\small
+\caption{Módulos principales y responsabilidades.}
+\begin{tabularx}{\linewidth}{lX}\toprule
+Archivo&Responsabilidad\\\midrule
+\archivo{comun.py}&Rutas, semilla, modelos y funciones comunes.\\
+\archivo{tarea_a_embeddings.py}&Lectura, segmentación, codificación, ranking y métricas de recuperación.\\
+\archivo{tarea_b_finetuning.py}&Particiones, tokenización, Trainer, selección, predicciones y errores.\\
+\archivo{analisis_estadistico.py}&Pruebas de signos, Wilcoxon, McNemar y bootstrap.\\
+\archivo{graficas.py}&Generación de figuras.\\
+\archivo{interfaz.py}&Menú, recuperación, clasificación y comparación.\\
+\archivo{ejecutar_todo.py}&Orquestación de tareas y registro del entorno.\\
+\archivo{requirements.txt}&Dependencias de Python.\\\bottomrule
+\end{tabularx}\end{table}
+\subsection{Entorno registrado}
+\begin{table}[htbp]\centering
+\begin{tabular}{ll}\toprule
+Componente&Versión o valor registrado\\\midrule
+Sistema&Windows 11\\
+CPU&AMD64 Family 25 Model 80 Stepping 0\\
+CPU lógicas reportadas&16\\
+GPU&Ninguna\\
+Python&3.14.6\\
+PyTorch&2.15.0+cpu\\
+Transformers&5.27.0\\
+Sentence Transformers&6.3.0\\
+Accelerate&1.16.0\\
+Scikit-learn&1.9.1\\
+Pandas&3.1.2\\
+NumPy&2.5.4\\\bottomrule
+\end{tabular}\end{table}
+Los tiempos registrados fueron 84.7 segundos para recuperación, 13.52 minutos para la tarea B y 14.93 minutos para ambas. Las cifras de versiones se transcriben del registro de ejecución, no de una instalación independiente. Los checkpoints se obtienen de Hugging Face sin token privado.
+\subsection{Procedimiento de ejecución}
+El código utiliza rutas relativas a la estructura original del proyecto. En particular, \archivo{comun.py} define la raíz como dos niveles por encima de la carpeta de los scripts. Por tanto, clonar únicamente PLNparte3 no basta para repetir los experimentos sin reconstruir esta estructura o adaptar las rutas. Se requieren los archivos congelados de las etapas I y II:
+\begin{verbatim}
+proyecto/
+  recuperacion.py
+  opinions_normalized_corpus.tsv
+  queries.tsv
+  qrels.tsv
+  benchmark/
+  ETAPA 2/codigo_etapa2/
+    resultados/
+    modelos/config_final.json
+  ETAPA 3/codigo_etapa3/
+    comun.py
+    ejecutar_todo.py
+    ...
+\end{verbatim}
+Desde la carpeta de la etapa III:
+\begin{verbatim}
+python -m pip install -r requirements.txt
+python ejecutar_todo.py
+python analisis_estadistico.py
+python interfaz.py
+\end{verbatim}
+También pueden ejecutarse las dos tareas por separado. Las etapas anteriores solo se leen. El modelo final y tokenizer se guardan en \archivo{modelos/distilbert_sentimiento_final/}; los embeddings en \archivo{embeddings/}. Se recomienda preservar las versiones y los identificadores exactos de los checkpoints al reproducir.
+\section{Evidencia y cumplimiento de la especificación}
+\begin{longtable}{p{.39\linewidth}p{.55\linewidth}}
+\caption{Archivos requeridos y complementarios dentro de resultados.}\\
+\toprule Archivo&Contenido\\\midrule\endfirsthead
+\toprule Archivo&Contenido\\\midrule\endhead
+\archivo{embeddings_rankings.tsv}&query\_id, document\_id, rank, score; 150 resultados.\\
+\archivo{retrieval_comparison.tsv}&Métricas por consulta y modelo; incluye dificultad.\\
+\archivo{retrieval_comparison_promedios.tsv}&Promedios generales y por dificultad.\\
+\archivo{casos_recuperacion.tsv}&Análisis de mejora y deterioro por consulta.\\
+\archivo{detalle_top10.tsv}&Posiciones, relevancia, puntuación y texto.\\
+Archivos \archivo{*_control_review*}&Evaluación de control con solo reseña.\\
+\archivo{fine_tuning_experiments.tsv}&Checkpoint, longitud, tasa, épocas, batch, semilla, macro-F1 y selección.\\
+\archivo{fine_tuning_detalle.tsv}&Métricas completas de desarrollo, evolución y tiempos.\\
+\archivo{classification_predictions.tsv}&Identificador, etiqueta real y predicha, split, modelo y experimento final.\\
+\archivo{classification_metrics.tsv}&Métricas de desarrollo y prueba final.\\
+\archivo{classification_report_test.txt}&F1 por clase y matriz de confusión.\\
+\archivo{comparacion_etapa2_vs_etapa3.tsv}&Contraste con la regresión logística.\\
+\archivo{casos_clasificacion_vs_etapa2.tsv}&Coincidencias, correcciones y deterioros.\\
+\archivo{errores_test_finetuning.tsv}&Cinco errores finales y sus textos.\\
+\archivo{errores_dev_finetuning.tsv}&Errores en desarrollo.\\
+\archivo{entorno_etapa3.txt}&Hardware, versiones, semilla y tiempos.\\
+\archivo{pruebas_estadisticas.tsv}&Pruebas pareadas e intervalos.\\
+\archivo{resumen_tarea_a.json}, \archivo{resumen_tarea_b.json}&Resúmenes estructurados.\\
+\archivo{figuras/}&Visualizaciones de recuperación y clasificación.\\\bottomrule
+\end{longtable}
+La evidencia almacenada cubre los dos experimentos obligatorios, comparación con referencias congeladas, análisis de consultas y de cinco errores, métricas por clase, interfaz y código reproducible. El presente archivo es el reporte fuente; para satisfacer el formato PDF solicitado debe compilarse y entregarse el resultado.
+\section{Limitaciones y trabajo futuro}
+La cantidad limitada de consultas y reseñas impide generalizar a todos los videojuegos. El desbalance favorece la clase positiva y las etiquetas de recomendación pueden diferir del sentimiento explícito. Los juicios de relevancia congelados no necesariamente cubren todos los documentos semánticamente pertinentes. El truncamiento puede eliminar información; el promedio de fragmentos puede diluir aspectos localizados. La evaluación de FT02 no selecciona el mejor checkpoint por época y modifica dos hiperparámetros a la vez. Las referencias supervisadas no utilizan idéntico número de ejemplos de ajuste final. Además, las puntuaciones softmax no se calibraron y no se efectuó una evaluación externa.
+
+Como trabajo futuro se propone ampliar la colección y el conjunto de consultas, realizar evaluación independiente por videojuegos, comparar con una búsqueda híbrida léxico-semántica, estudiar balanceo exclusivamente sobre entrenamiento, seleccionar checkpoints mediante desarrollo con un protocolo fijado previamente y realizar varias réplicas con semillas distintas. Estas propuestas no corresponden a experimentos ya ejecutados.
+\section{Conclusiones}
+La incorporación de MiniLM mejoró las cinco métricas globales de recuperación y especialmente las consultas difíciles; 11 de 15 consultas mejoraron su nDCG. DistilBERT FT02 elevó el macro-F1 de prueba de .7411 a .8839 y recuperó diez de las catorce recomendaciones negativas, frente a seis de la regresión logística. Sin embargo, C080 conservó mejor rendimiento en desarrollo y las pruebas pareadas no alcanzaron significancia al 5\%. Por ello, la conclusión se restringe al corpus y al protocolo observados: los modelos contextuales son alternativas prometedoras, pero no sustituyen automáticamente las técnicas tradicionales. El sistema integrado permite utilizar y comparar los dos paradigmas conservando evidencia de los experimentos.
+\begin{thebibliography}{9}
+\bibitem{spec} Procesamiento de Lenguaje Natural. \textit{Project Stage III: Opinion Retrieval, Final Project Specifications}. Documento de especificaciones de la asignatura, 2026.
+\bibitem{minilm} Wang, W. et al. (2020). MiniLM: Deep Self-Attention Distillation for Task-Agnostic Compression of Pre-Trained Transformers. NeurIPS. \url{https://arxiv.org/abs/2002.10957}.
+\bibitem{st} Reimers, N. y Gurevych, I. (2019). Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks. EMNLP-IJCNLP. \url{https://arxiv.org/abs/1908.10084}.
+\bibitem{distilbert} Sanh, V. et al. (2019). DistilBERT, a distilled version of BERT: smaller, faster, cheaper and lighter. \url{https://arxiv.org/abs/1910.01108}.
+\bibitem{modela} Sentence Transformers. Model card: all-MiniLM-L6-v2. \url{https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2}.
+\bibitem{modelb} Hugging Face. Model card: distilbert-base-uncased. \url{https://huggingface.co/distilbert/distilbert-base-uncased}.
+\bibitem{repo1} Equipo del proyecto. Etapa I: código y corpus. \url{https://github.com/UlisesACC/proyecto_1_PLN_}.
+\bibitem{repo2} Equipo del proyecto. Etapa II: código y reporte. \url{https://github.com/UlisesACC/proyecto-PLN}.
+\bibitem{repo3} Equipo del proyecto. Etapa III: código, documentación y resultados. \url{https://github.com/UlisesACC/PLNparte3}.
+\end{thebibliography}
+\end{document}
