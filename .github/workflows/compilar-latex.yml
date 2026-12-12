@@ -1,0 +1,45 @@
+name: Compilar reporte LaTeX
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - main.tex
+      - resultados/figuras/**
+      - .github/workflows/compilar-latex.yml
+permissions:
+  contents: write
+concurrency:
+  group: compilar-reporte-main
+  cancel-in-progress: true
+jobs:
+  compilar:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar LaTeX
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends latexmk texlive-latex-base texlive-latex-recommended texlive-latex-extra texlive-lang-spanish texlive-fonts-recommended lmodern poppler-utils
+      - name: Compilar y verificar PDF
+        run: |
+          latexmk -pdf -interaction=nonstopmode -halt-on-error -file-line-error main.tex
+          test -s main.pdf
+          pdfinfo main.pdf
+          pdftoppm -f 1 -l 1 -r 90 -png main.pdf /tmp/portada
+      - name: Conservar PDF como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: reporte-etapa-III
+          path: main.pdf
+          if-no-files-found: error
+      - name: Publicar PDF en main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f main.pdf
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Publicar reporte LaTeX compilado"
+          git push origin HEAD:main
